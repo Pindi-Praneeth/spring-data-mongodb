@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:
@@ -24,7 +24,7 @@ jobs:
         run: |
           git restore --source=5fc8613f10f2aa58696cdb34c96a6fb9f6bae3aa -- spring-data-mongodb/src/main/java/org/springframework/data/mongodb/core/convert/MappingMongoConverter.java
           set +e
-          ./mvnw -B -ntp -pl spring-data-mongodb -am '-Dtest=MappingMongoConverterUnitTests#writesDocumentReferenceCollectionContainingNullValues+writesDocumentReferenceCollectionContainingOnlyNullValues+writesDocumentReferenceMapContainingNullValues' -Dsurefire.failIfNoSpecifiedTests=false test
+          ./mvnw -B -ntp -pl spring-data-mongodb -am '-Dtest=MappingMongoConverterUnitTests#writesDocumentReferenceCollectionContainingNullValues+writesDocumentReferenceCollectionContainingOnlyNullValues+writesDocumentReferenceMapContainingNullValues' -Dsurefire.failIfNoSpecifiedTests=false clean test
           result=$?
           set -e
           test "$result" -ne 0

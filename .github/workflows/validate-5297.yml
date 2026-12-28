@@ -1,0 +1,45 @@
+name: GH-5297 converter regression
+on:
+  push:
+    branches: ['validation/5297']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Run actual patched converter unit tests
+        run: ./mvnw -B -ntp -pl spring-data-mongodb -am -Dtest=MappingMongoConverterUnitTests -Dsurefire.failIfNoSpecifiedTests=false test
+      - name: Prove three new cases fail without the production fix
+        shell: bash
+        run: |
+          git restore --source=5fc8613f10f2aa58696cdb34c96a6fb9f6bae3aa -- spring-data-mongodb/src/main/java/org/springframework/data/mongodb/core/convert/MappingMongoConverter.java
+          set +e
+          ./mvnw -B -ntp -pl spring-data-mongodb -am '-Dtest=MappingMongoConverterUnitTests#writesDocumentReferenceCollectionContainingNullValues+writesDocumentReferenceCollectionContainingOnlyNullValues+writesDocumentReferenceMapContainingNullValues' -Dsurefire.failIfNoSpecifiedTests=false test
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          reports=list(pathlib.Path("spring-data-mongodb/target/surefire-reports").glob("TEST-*MappingMongoConverterUnitTests.xml"))
+          assert reports, "Missing test report"
+          names={"writesDocumentReferenceCollectionContainingNullValues","writesDocumentReferenceCollectionContainingOnlyNullValues","writesDocumentReferenceMapContainingNullValues"}
+          observed=set()
+          for report in reports:
+              for case in ET.parse(report).iter("testcase"):
+                  if case.attrib.get("name") in names:
+                      error=case.find("error")
+                      assert error is not None and "Target bean must not be null" in error.attrib.get("message",""), ET.tostring(case,encoding="unicode")
+                      observed.add(case.attrib["name"])
+          assert observed==names, observed
+          print("All three exact baseline regressions reproduced")
+          PY
